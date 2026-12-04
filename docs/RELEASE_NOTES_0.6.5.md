@@ -20,3 +20,16 @@ No schema migration, narration-engine change, motion-engine change or project fo
 
 ## Deferred
 Live percentage during joining/encoding, faster long-form rendering, manifest-based upload ordering, content duplicate detection, automated image-reference selection, and 0.7.0 narration/scrolling features remain in the backlog. The optional procedural prompt needs a controlled manual comparison with ordinary batches of three and five.
+
+## Packaging follow-up
+The first Windows build compiled successfully, but PowerShell Compress-Archive failed
+with a sharing violation on `pywebview-android.jar` in a staging directory.
+Portable packaging now uses Python's standard-library ZIP writer directly against
+the build, retries transient I/O failures up to five attempts, checks archive
+entries and CRCs, and atomically replaces the final archive after success.
+The portable launcher is written only to the ZIP; no build-tree changes are needed.
+Use `powershell -ExecutionPolicy Bypass -File .\\scripts\\package_windows.ps1 -ReuseBuild`
+to retry packaging without rebuilding. This explicit mode checks the executable
+version, icon, source version metadata and required bundle files including the
+bundled UI version; it cannot prove source freshness. Use a fresh build after
+application changes. Windows packaging must still be verified on the target PC.

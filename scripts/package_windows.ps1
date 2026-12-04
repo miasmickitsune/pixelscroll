@@ -1,6 +1,7 @@
 [CmdletBinding()]
 param(
-  [string]$InnoCompilerPath = ''
+  [string]$InnoCompilerPath = '',
+  [switch]$ReuseBuild
 )
 
 $ErrorActionPreference = 'Stop'
@@ -9,11 +10,32 @@ $Version = (Get-Content -LiteralPath (Join-Path $Root 'frontend\package.json') -
 $Dist = Join-Path $Root 'backend\dist\Pixelscroll'
 $Release = Join-Path $Root 'release'
 
-# Every distribution comes from one clean build. Fail instead of silently using
-# an old frontend bundle or old executable.
-& (Join-Path $PSScriptRoot 'build_windows.ps1')
-if (-not (Test-Path -LiteralPath (Join-Path $Dist 'Pixelscroll.exe') -PathType Leaf)) {
-  throw 'PyInstaller did not create Pixelscroll.exe. Refusing to package.'
+# Default to a fresh build. Reuse is explicit and checks bundle metadata.
+if (-not $ReuseBuild) {
+  & (Join-Path $PSScriptRoot 'build_windows.ps1')
+}
+$Exe = Join-Path $Dist 'Pixelscroll.exe'
+$Python = Join-Path $Root 'backend\.venv\Scripts\python.exe'
+if (-not (Test-Path -LiteralPath $Exe -PathType Leaf)) {
+  throw 'Pixelscroll.exe is missing. Run packaging without -ReuseBuild.'
+}
+if (-not (Test-Path -LiteralPath $Python -PathType Leaf)) {
+  throw 'Build Python environment is missing. Run packaging without -ReuseBuild.'
+}
+if ($ReuseBuild) {
+  $exeVersion = (Get-Item -LiteralPath $Exe).VersionInfo.ProductVersion
+  if ($exeVersion -ne "$Version.0") {
+    throw "Existing executable version $exeVersion does not match $Version.0. Rebuild first."
+  }
+  $BackendConfig = Get-Content -LiteralPath (Join-Path $Root 'backend\app\config.py') -Raw
+  $InstallerDefinition = Get-Content -LiteralPath (Join-Path $Root 'installer\pixelscroll.iss') -Raw
+  if ($BackendConfig -notmatch ('APP_VERSION\s*=\s*"' + [regex]::Escape($Version) + '"') -or
+      $InstallerDefinition -notmatch ('#define AppVersion "' + [regex]::Escape($Version) + '"')) {
+    throw 'Source version metadata differs. Rebuild first.'
+  }
+  & $Python (Join-Path $PSScriptRoot 'verify_windows_icon.py') $Exe
+  if ($LASTEXITCODE -ne 0) { throw 'Existing build icon verification failed.' }
+  Write-Host "Reusing existing $Version desktop build (source freshness not checked)." -ForegroundColor Cyan
 }
 New-Item -ItemType Directory -Force -Path $Release | Out-Null
 
@@ -55,25 +77,13 @@ $Portable = Join-Path $Release "Pixelscroll-Portable-$Version.zip"
 $Installer = Join-Path $Release "Pixelscroll-Setup-$Version.exe"
 $ChecksumFile = Join-Path $Release "Pixelscroll-$Version-SHA256.txt"
 
-# Stage a separate portable tree. Do NOT write Pixelscroll-Portable.bat into the
-# installer build folder: an installed app must not accidentally launch in
-# portable-data mode and create UserData inside Program Files.
-$PortableStage = Join-Path $Release ('.portable-stage-' + [guid]::NewGuid().ToString('N'))
-try {
-  New-Item -ItemType Directory -Path $PortableStage -Force | Out-Null
-  Copy-Item -Path (Join-Path $Dist '*') -Destination $PortableStage -Recurse -Force
-  $PortableLauncher = @'
-@echo off
-cd /d "%~dp0"
-set "PIXELSCROLL_PORTABLE=1"
-start "" "%~dp0Pixelscroll.exe"
-exit /b 0
-'@
-  Set-Content -LiteralPath (Join-Path $PortableStage 'Pixelscroll-Portable.bat') -Value $PortableLauncher -Encoding Ascii
-  if (Test-Path -LiteralPath $Portable) { Remove-Item -LiteralPath $Portable -Force }
-  Compress-Archive -Path (Join-Path $PortableStage '*') -DestinationPath $Portable -CompressionLevel Optimal
-} finally {
-  if (Test-Path -LiteralPath $PortableStage) { Remove-Item -LiteralPath $PortableStage -Recurse -Force }
+# Do not copy the build to a second tree or mutate it with a portable launcher.
+# The Python builder retries transient I/O errors, checks ZIP CRCs and only
+# replaces the final ZIP after success.
+if (Test-Path -LiteralPath $ChecksumFile) { Remove-Item -LiteralPath $ChecksumFile -Force }
+& $Python (Join-Path $PSScriptRoot 'build_portable.py') --dist $Dist --output $Portable --version $Version
+if ($LASTEXITCODE -ne 0) {
+  throw 'Portable ZIP creation failed. Close any running build or file viewer and retry with -ReuseBuild.'
 }
 Write-Host "Portable package: $Portable" -ForegroundColor Green
 

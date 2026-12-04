@@ -39,6 +39,10 @@ Baseline: 0.6.4; current source candidate: 0.6.5. Updated 2026-12-04. See releas
 | PS-031 | Detect potentially duplicated or incorrectly sized uploaded illustrations | High |
 | PS-032 | Export timestamped video review data and SRT subtitles | High |
 
+| PS-033 | Retry portable ZIP compression on transient Windows file locks | Implemented in 0.6.5 packaging follow-up; Windows QA pending |
+| PS-034 | Package an existing verified-version build without recompilation | Explicit `-ReuseBuild` option implemented; source freshness not checked |
+| PS-035 | Review dependency vulnerabilities and reproducible builds | Pending audit; no forced upgrades |
+
 ## Acceptance criteria for image workflow
 
 - Number each image slot with a stable project identifier and absolute page number; never put numbering inside the artwork unless requested.
