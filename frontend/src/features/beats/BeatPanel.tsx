@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowDown, ArrowUp, Check, ChevronDown, Clipboard, FileJson, FilePlus2, Layers3, Plus, RefreshCw, Save, Trash2, WandSparkles, X } from 'lucide-react';
 import { api, type Beat, type Character, type Project } from '../../api';
 
@@ -14,6 +14,8 @@ export default function BeatPanel({ project }: { project: Project }) {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [rawJson, setRawJson] = useState('');
+  const jsonFileRef = useRef<HTMLInputElement>(null);
+  const [jsonFilename, setJsonFilename] = useState('');
   const [groupSize, setGroupSize] = useState(project.settings?.images_per_group ?? (project.genre === 'comic' ? 3 : 1));
   const [orientation, setOrientation] = useState<'portrait' | 'landscape'>(project.settings?.page_orient ?? 'portrait');
   const [expanded, setExpanded] = useState<string | null>(null);
@@ -81,13 +83,28 @@ export default function BeatPanel({ project }: { project: Project }) {
     finally { setSaving(false); }
   };
 
+  const readJsonFile = async (file?: File) => {
+    if (!file || saving) return;
+    setError(''); setSaving(true);
+    try {
+      if (file.size > 20 * 1024 * 1024) throw new Error('Script JSON must be 20 MB or smaller.');
+      const text = (await file.text()).replace(/^\uFEFF/, '');
+      const data = JSON.parse(text);
+      if (!data || !Array.isArray(data.beats) || !data.beats.length || data.beats.some((b: any) => !b || typeof b.text !== 'string' || !b.text.trim()) || (data.characters !== undefined && !Array.isArray(data.characters))) throw new Error('Expected a JSON object with a non-empty beats array containing narration text, and an optional characters array.');
+      setRawJson(text); setJsonFilename(file.name); setNotice(`${file.name}: ${data.beats.length} beats ready to import. Review and apply below.`);
+    } catch (reason) { setError((reason as Error).message); }
+    finally { setSaving(false); }
+  };
+
   const importJson = async () => {
     if (!rawJson.trim()) { setError('Paste the JSON returned by your beat-sheet assistant.'); return; }
+    if (dirty) { setError('Save your beat edits before importing.'); return; }
+    if (beats.length && !window.confirm(`Append this script to the existing ${beats.length} beats? This does not replace them.`)) return;
     setSaving(true); setError('');
     try {
       const result = await api.ingestBeatJson(project.id, rawJson);
       setBeats(result.beats); setOriginal(result.beats); setCharacters(result.characters);
-      setRawJson(''); setTab('editor'); setNotice(`${result.appended_beats} beats added · ${result.created_characters} new characters created`);
+      setRawJson(''); setJsonFilename(''); setTab('editor'); setNotice(`${result.appended_beats} beats added · ${result.created_characters} new characters created`);
     } catch (reason) { setError((reason as Error).message); }
     finally { setSaving(false); }
   };
@@ -133,15 +150,20 @@ export default function BeatPanel({ project }: { project: Project }) {
       {error && <div className="story-alert story-alert-error">{error}<button onClick={() => setError('')} aria-label="Dismiss"><X size={14} /></button></div>}
       {notice && <div className="story-alert story-alert-success"><Check size={14} />{notice}<button onClick={() => setNotice('')} aria-label="Dismiss"><X size={14} /></button></div>}
 
-      <div className="story-tabs"><button className={tab === 'editor' ? 'selected' : ''} onClick={() => setTab('editor')}><FileTextIcon />Beat editor <span>{beats.length}</span></button><button className={tab === 'import' ? 'selected' : ''} onClick={() => setTab('import')}><FileJson size={14} />Paste script JSON</button></div>
+      <div className="story-tabs"><button className={tab === 'editor' ? 'selected' : ''} onClick={() => setTab('editor')}><FileTextIcon />Beat editor <span>{beats.length}</span></button><button className={tab === 'import' ? 'selected' : ''} onClick={() => setTab('import')}><FileJson size={14} />Import script JSON</button></div>
 
       {tab === 'import' ? (
         <div className="beat-import-layout">
           <section className="settings-card beat-import-card">
             <div className="settings-card-heading"><div className="settings-heading-icon"><WandSparkles size={17} /></div><div><h3>Convert your script into beats</h3><p>Use the prompt with Claude manually. No API key or website automation is used.</p></div></div>
             <div className="beat-import-actions"><button className="secondary-button small-button" onClick={() => void loadPrompt()} disabled={saving}><Clipboard size={14} />Copy {project.genre === 'comic' ? 'comic' : project.genre === 'explainer' ? 'explainer' : 'story'} prompt</button><span>Prompt template for this project type</span></div>
+            <div className="field-hint" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); void readJsonFile(event.dataTransfer.files[0]); }}>
+              <button className="secondary-button small-button" disabled={saving} onClick={() => jsonFileRef.current?.click()}><FileJson size={14} />Choose JSON file</button> or drop a JSON file here.
+              <input ref={jsonFileRef} type="file" accept=".json,application/json" hidden onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; void readJsonFile(file); }} />
+              {jsonFilename && <span> Loaded: {jsonFilename}</span>}
+            </div>
             <label className="field-label" htmlFor="beat-json">Returned JSON</label>
-            <textarea id="beat-json" className="story-textarea beat-json-area" value={rawJson} onChange={(event) => setRawJson(event.target.value)} placeholder={'Paste the JSON object here…\n\n{\n  "characters": [],\n  "beats": []\n}'} spellCheck={false} />
+            <textarea id="beat-json" className="story-textarea beat-json-area" value={rawJson} onChange={(event) => { setRawJson(event.target.value); setJsonFilename(''); }} placeholder={'Paste the JSON object here…\n\n{\n  "characters": [],\n  "beats": []\n}'} spellCheck={false} />
             <div className="beat-import-footer"><span>Import appends beats. Existing beats are not replaced.</span><button className="primary-button small-button" onClick={() => void importJson()} disabled={saving || !rawJson.trim()}>{saving ? 'Importing…' : 'Apply JSON'}<ArrowDown size={14} /></button></div>
           </section>
           <aside className="settings-card beat-import-help"><h3>Long scripts</h3><p>Process long stories in chunks in the same Claude conversation.</p><ol><li>Copy the prompt once.</li><li>Paste it into Claude with your first script chunk.</li><li>Apply the returned JSON here.</li><li>Send the next chunk in that same chat and append its JSON.</li></ol><div className="field-hint">Keep character name spelling consistent between chunks.</div></aside>

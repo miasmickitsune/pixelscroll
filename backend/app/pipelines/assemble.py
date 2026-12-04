@@ -217,8 +217,8 @@ def _verify_ffmpeg(require_subtitles: bool) -> str:
     if not ffmpeg:
         raise RuntimeError("FFmpeg is not installed. Open Settings and install the local production tools.")
     try:
-        filters = subprocess.run([ffmpeg, "-hide_banner", "-filters"], capture_output=True, text=True, timeout=10)
-        encoders = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=10)
+        filters = subprocess.run([ffmpeg, "-hide_banner", "-filters"], capture_output=True, text=True, timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        encoders = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=10, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise RuntimeError("Pixelscroll could not inspect the FFmpeg installation") from exc
     filter_text = filters.stdout + filters.stderr
@@ -231,7 +231,7 @@ def _verify_ffmpeg(require_subtitles: bool) -> str:
 
 
 def _run(command: list[str], *, cwd: Path | None = None) -> None:
-    result = subprocess.run(command, cwd=str(cwd) if cwd else None, capture_output=True, text=True)
+    result = subprocess.run(command, cwd=str(cwd) if cwd else None, capture_output=True, text=True, stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     if result.returncode != 0:
         detail = (result.stderr or result.stdout or "FFmpeg failed without diagnostic output")[-5000:]
         raise RuntimeError(f"FFmpeg failed: {detail}")
@@ -448,8 +448,9 @@ def assemble_project_video(project_id: str, context: JobContext, force: bool = F
         context.report(0.05 + 0.65 * ((index + 1) / len(timeline)), f"Rendered image unit {index + 1}/{len(timeline)}")
 
     context.check_pause()
+    context.report(0.71, "Joining scene clips — this can take several minutes")
     joined = _join_clips(clips, durations, clip_dir)
-    context.report(0.74, "Joining scene clips")
+    context.report(0.74, "Preparing narration and subtitles")
 
     narration = video_dir / "narration_track.wav"
     _write_narration_track(timeline, narration)
@@ -471,6 +472,8 @@ def assemble_project_video(project_id: str, context: JobContext, force: bool = F
         "-c:v", "libx264", "-preset", "fast", "-crf", "18", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k", "-shortest", "-movflags", "+faststart", str(temporary),
     ]
+    context.check_pause()
+    context.report(0.80, "Final encoding and subtitle rendering — this can take several minutes")
     _run(command)
     if not temporary.is_file() or temporary.stat().st_size < 1000:
         raise RuntimeError("Final video export was not created")

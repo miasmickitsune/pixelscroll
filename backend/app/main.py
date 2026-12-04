@@ -10,7 +10,7 @@ import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi import Body, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.background import BackgroundTask
@@ -32,7 +32,7 @@ from .schemas import (
 from .services import (create_project, delete_project, get_project, list_projects, update_project_settings,
                        project_thumbnail_path, save_project_thumbnail, remove_project_thumbnail)
 from .style_library import (
-    list_art_styles, create_art_style, update_art_style, duplicate_art_style, delete_art_style,
+    list_art_styles, create_art_style, update_art_style, duplicate_art_style, delete_art_style, import_art_styles,
 )
 from .image_services import (
     bulk_upload_images, get_image_plan, get_unit_image_path, list_unit_versions,
@@ -98,8 +98,8 @@ def diagnostics() -> dict[str, object]:
     ffmpeg_encoders = ""
     if ffmpeg:
         try:
-            filters_result = subprocess.run([ffmpeg, "-hide_banner", "-filters"], capture_output=True, text=True, timeout=8)
-            encoders_result = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=8)
+            filters_result = subprocess.run([ffmpeg, "-hide_banner", "-filters"], capture_output=True, text=True, timeout=8, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            encoders_result = subprocess.run([ffmpeg, "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=8, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             ffmpeg_filters = filters_result.stdout + filters_result.stderr
             ffmpeg_encoders = encoders_result.stdout + encoders_result.stderr
         except (OSError, subprocess.TimeoutExpired):
@@ -264,6 +264,11 @@ def art_styles_create(payload: SavedStylePayload):
     return create_art_style(payload.name, payload.style)
 
 
+@app.post("/api/art-styles/import")
+def art_styles_import(payload: object = Body(...)):
+    return import_art_styles(payload)
+
+
 @app.put("/api/art-styles/{style_id}")
 def art_styles_update(style_id: str, payload: SavedStylePayload):
     return update_art_style(style_id, payload.name, payload.style)
@@ -290,9 +295,9 @@ def images_style_update(project_id: str, payload: ImageStyleUpdate):
 
 
 @app.post("/api/projects/{project_id}/image-units/{unit_id}/image")
-def images_upload(project_id: str, unit_id: str, file: UploadFile = File(...)):
+def images_upload(project_id: str, unit_id: str, file: UploadFile = File(...), missing_only: bool = False):
     try:
-        return upload_unit_image(project_id, unit_id, file)
+        return upload_unit_image(project_id, unit_id, file, missing_only=missing_only)
     finally:
         file.file.close()
 

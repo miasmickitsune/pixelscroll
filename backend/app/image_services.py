@@ -244,7 +244,7 @@ def _image_unit_lead(conn: sqlite3.Connection, unit_id: str) -> tuple[sqlite3.Ro
     return rows[0], rows
 
 
-def _save_unit_image(project_id: str, unit_id: str, upload: UploadFile) -> dict[str, Any]:
+def _save_unit_image(project_id: str, unit_id: str, upload: UploadFile, *, missing_only: bool = False) -> dict[str, Any]:
     project, db_path = _project(project_id)
     raw = upload.file.read(MAX_IMAGE_BYTES + 1)
     if not raw:
@@ -254,6 +254,9 @@ def _save_unit_image(project_id: str, unit_id: str, upload: UploadFile) -> dict[
     conn = connect(db_path)
     try:
         lead, rows = _image_unit_lead(conn, unit_id)
+        conn.execute("BEGIN IMMEDIATE")
+        if missing_only and conn.execute("SELECT 1 FROM image_versions WHERE beat_id=? AND shot_index=0 AND is_active=1", (lead["id"],)).fetchone():
+            raise HTTPException(status_code=409, detail="This image slot is already filled; refresh the plan before uploading")
         latest = conn.execute("SELECT COALESCE(MAX(version_number),0) FROM image_versions WHERE beat_id=? AND shot_index=0", (lead["id"],)).fetchone()[0]
         version = int(latest or 0) + 1
         filename = f"{lead['id']}.png" if version == 1 else f"{lead['id']}_v{version}.png"
@@ -269,7 +272,6 @@ def _save_unit_image(project_id: str, unit_id: str, upload: UploadFile) -> dict[
             raise HTTPException(status_code=400, detail="The file is not a supported PNG, JPEG or WebP image")
         relative = f"images/{filename}"
         now = _now()
-        conn.execute("BEGIN IMMEDIATE")
         conn.execute("UPDATE image_versions SET is_active=0 WHERE beat_id=? AND shot_index=0", (lead["id"],))
         conn.execute(
             "INSERT INTO image_versions(id,beat_id,shot_index,version_number,relative_path,is_active,created_at) VALUES(?,?,?,?,?,?,?)",
@@ -286,8 +288,8 @@ def _save_unit_image(project_id: str, unit_id: str, upload: UploadFile) -> dict[
         conn.close()
 
 
-def upload_unit_image(project_id: str, unit_id: str, upload: UploadFile) -> dict[str, Any]:
-    return _save_unit_image(project_id, unit_id, upload)
+def upload_unit_image(project_id: str, unit_id: str, upload: UploadFile, *, missing_only: bool = False) -> dict[str, Any]:
+    return _save_unit_image(project_id, unit_id, upload, missing_only=missing_only)
 
 
 def bulk_upload_images(project_id: str, start_unit_id: str | None, uploads: list[UploadFile]) -> dict[str, Any]:

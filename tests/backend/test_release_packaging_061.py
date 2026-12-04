@@ -17,7 +17,7 @@ def _script(path: str) -> str:
 
 
 def test_release_versions_are_consistent():
-    assert APP_VERSION == "0.6.4"
+    assert APP_VERSION == "0.6.5"
     assert json.loads(_script("frontend/package.json"))["version"] == APP_VERSION
     assert f'#define AppVersion "{APP_VERSION}"' in _script("installer/pixelscroll.iss")
 
@@ -32,13 +32,23 @@ def test_installer_only_installs_desktop_and_preserves_user_data():
     assert r'{localappdata}\Programs\Pixelscroll' in iss
 
 
-def test_portable_launcher_is_staged_not_put_into_installer_build():
+def test_portable_launcher_is_written_only_to_archive():
     package = _script("scripts/package_windows.ps1")
-    assert "Copy-Item -Path (Join-Path $Dist '*') -Destination $PortableStage" in package
-    assert "Join-Path $PortableStage 'Pixelscroll-Portable.bat'" in package
-    assert "Join-Path $Dist 'Pixelscroll-Portable.bat'" not in package
-    assert "PIXELSCROLL_PORTABLE=1" in package
-    assert "Remove-Item -LiteralPath $PortableStage -Recurse -Force" in package
+    helper = _script("scripts/build_portable.py")
+    assert "build_portable.py" in package
+    assert 'archive.writestr("Pixelscroll-Portable.bat", LAUNCHER)' in helper
+    assert "PIXELSCROLL_PORTABLE=1" in helper
+    assert "Compress-Archive" not in package
+    assert "$PortableStage" not in package
+    assert "os.replace(temporary, output)" in helper
+
+
+def test_reuse_build_is_opt_in_and_checks_executable_version():
+    package = _script("scripts/package_windows.ps1")
+    assert "[switch]$ReuseBuild" in package
+    assert "if (-not $ReuseBuild)" in package
+    assert "VersionInfo.ProductVersion" in package
+    assert "verify_windows_icon.py" in package
 
 
 def test_release_build_checks_bundle_not_just_executable():

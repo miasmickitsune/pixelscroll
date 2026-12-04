@@ -23,13 +23,17 @@ export default function ImagePanel({ project }: { project: Project }) {
   const [uploadingUnit, setUploadingUnit] = useState<string | null>(null);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [batchSize, setBatchSize] = useState(4);
+  const [batchSize, setBatchSize] = useState(5);
+  const [replaceFilled, setReplaceFilled] = useState(false);
+  const [proceduralBatch, setProceduralBatch] = useState(false);
+  const [pendingUploads, setPendingUploads] = useState<{file: File; unit: ImageUnit}[]>([]);
+  const styleFileRef = useRef<HTMLInputElement>(null);
   const [bulkStart, setBulkStart] = useState('');
   const [sortMode, setSortMode] = useState<SortMode>('download');
   const [versionUnit, setVersionUnit] = useState<string | null>(null);
   const bulkInputRef = useRef<HTMLInputElement>(null);
 
-  const load = async () => {
+  const load = async (advance = false) => {
     setLoading(true); setError('');
     try {
       const result = await api.getImagePlan(project.id);
@@ -39,7 +43,7 @@ export default function ImagePanel({ project }: { project: Project }) {
       const matchingSaved = savedStyles.find((item) => item.style === result.style);
       setStyleMode(matchingPreset?.id ?? (matchingSaved ? `saved:${matchingSaved.id}` : 'custom'));
       setCustomDraft(matchingPreset ? '' : result.style);
-      setBulkStart((current) => current && result.units.some((unit) => unit.unit_id === current) ? current : (result.units.find((unit) => !unit.active_image)?.unit_id ?? result.units[0]?.unit_id ?? ''));
+      setBulkStart((current) => !advance && current && result.units.some((unit) => unit.unit_id === current && (replaceFilled || !unit.active_image)) ? current : (result.units.find((unit) => !unit.active_image)?.unit_id ?? ''));
     } catch (reason) { setError((reason as Error).message); }
     finally { setLoading(false); }
   };
@@ -107,6 +111,27 @@ export default function ImagePanel({ project }: { project: Project }) {
     }
     catch (reason) { setError((reason as Error).message); }
     finally { setBusy(false); }
+  };
+
+  const importStyles = async (file?: File) => {
+    if (!file) return;
+    setLibraryBusy(true); setLibraryError('');
+    try {
+      if (file.size > 10 * 1024 * 1024) throw new Error('Style JSON must be 10 MB or smaller.');
+      const payload: unknown = JSON.parse((await file.text()).replace(/^\uFEFF/, ''));
+      const result = await api.importArtStyles(payload);
+      await refreshLibrary();
+      setNotice(`Styles imported: ${result.imported}, duplicates skipped: ${result.skipped}, renamed: ${result.renamed}. Existing projects unchanged.`);
+    } catch (reason) { setLibraryError((reason as Error).message); }
+    finally { setLibraryBusy(false); }
+  };
+  const exportStyles = (items: SavedArtStyle[], filename: string) => {
+    const data = items.map(({name, style}) => ({name, description: style}));
+    const blob = new Blob([JSON.stringify(data.length === 1 ? data[0] : data, null, 2)], {type: 'application/json'});
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a'); anchor.href = url; anchor.download = filename;
+    document.body.appendChild(anchor); anchor.click(); anchor.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   const newSavedStyle = () => {
@@ -206,8 +231,9 @@ export default function ImagePanel({ project }: { project: Project }) {
     const units = (plan?.units ?? []).filter((unit) => !unit.active_image).slice(0, batchSize);
     if (!units.length) { setNotice('There are no missing scene images to batch.'); return; }
     const attached = [...new Set(units.flatMap((unit) => unit.characters.map((character) => character.name)))];
-    const text = `Generate the following ${units.length} images as ${units.length} SEPARATE images, in this order. Do not combine them into one image. Keep every character identical to their attached design sheets and the art style unchanged across all of them.\n\n${units.map((unit, index) => `IMAGE ${index + 1}:\n${unit.prompt}`).join('\n\n')}\n\nAttach the design sheets for: ${attached.length ? attached.join(', ') : 'no characters'}. If you cannot make them all in one reply, make as many as you can and I'll say "continue".`;
-    void copyText(text, `${units.length}-image batch prompt`);
+    const text = `Generate the following ${units.length} images as ${units.length} SEPARATE images, in this order. Do not combine them into one image. Keep every character identical to their attached design sheets and the art style unchanged across all of them.\n\n${units.map((unit) => `IMAGE ${String(unit.index).padStart(3, '0')}:\n${unit.prompt}`).join('\n\n')}\n\nAttach the design sheets for: ${attached.length ? attached.join(', ') : 'no characters'}. The numbers are absolute project image slots, not text to draw. Resume at the first unfinished slot when I say "continue"; do not regenerate completed slots.`;
+    const workflow = `Treat each numbered prompt below as an independent generation task. Read and isolate one numbered prompt at a time; request ONE image for that slot, never a collage of separate slots. Internal panels requested within one slot are intentional. Inspect each output against its prompt and character references if you can access it; only mark it complete when a distinct correct image exists. Use canonical references first, and use the previous approved image only when the location or scene continues. Keep the project slot number in the response or filename if supported, never in the artwork. Continue with the next unfinished slot if supported, otherwise stop and report which slots remain. If generated files are accessible, provide a ZIP with numbered filenames; otherwise leave separate outputs for manual download. Do not claim a verification, filename, or ZIP that you cannot actually provide.\n\n`;
+    void copyText((proceduralBatch ? workflow : '') + text, `${units.length}-image batch prompt`);
   };
 
   const buildCharacterBatchPrompt = () => {
@@ -217,18 +243,36 @@ export default function ImagePanel({ project }: { project: Project }) {
     void copyText(text, `${characters.length}-character batch prompt`);
   };
 
-  const handleBulkFiles = async (fileList: FileList | null) => {
-    if (!fileList || !fileList.length || !bulkStart) return;
-    let files = Array.from(fileList);
-    if (sortMode === 'download') files.sort((a, b) => a.lastModified - b.lastModified || a.name.localeCompare(b.name, undefined, { numeric: true }));
-    else files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  const handleBulkFiles = (fileList: FileList | null) => {
+    if (!fileList?.length || !bulkStart || !plan || busy) return;
+    const files = Array.from(fileList);
+    files.sort((a, b) => (sortMode === 'download' ? a.lastModified - b.lastModified : 0) || a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const start = plan.units.findIndex(unit => unit.unit_id === bulkStart);
+    if (start < 0) { setError('Select a valid starting slot.'); return; }
+    const available = plan.units.slice(start).filter(unit => replaceFilled || !unit.active_image);
+    if (files.length > available.length) { setError(`Only ${available.length} eligible slots remain; choose fewer files.`); return; }
+    setError(''); setPendingUploads(files.map((file, index) => ({file, unit: available[index]})));
+  };
+
+  const confirmBulkUpload = async () => {
+    if (!pendingUploads.length || busy) return;
     setBusy(true); setError('');
+    let completed = 0;
+    let failure = '';
     try {
-      const result = await api.bulkUploadImages(project.id, bulkStart, files);
-      await load();
-      setNotice(`${result.uploaded} images uploaded in order`);
-    } catch (reason) { setError((reason as Error).message); }
-    finally { setBusy(false); if (bulkInputRef.current) bulkInputRef.current.value = ''; }
+      for (const {file, unit} of pendingUploads) {
+        await api.uploadUnitImage(project.id, unit.unit_id, file, !replaceFilled);
+        completed++;
+      }
+      setNotice(`${completed} images uploaded. Starting slot advanced to the next missing image.`);
+    } catch (reason) { failure = `${completed} of ${pendingUploads.length} uploaded. Stopped: ${(reason as Error).message}. Recheck remaining filenames and slots before retrying.`; }
+    finally {
+      setPendingUploads([]);
+      await load(true);
+      if (failure) setError(failure);
+      setBusy(false);
+      if (bulkInputRef.current) bulkInputRef.current.value = '';
+    }
   };
 
   if (loading && !plan) return <div className="workspace-content story-panel"><div className="story-loading">Preparing image production plan…</div></div>;
@@ -237,7 +281,7 @@ export default function ImagePanel({ project }: { project: Project }) {
     <div className="workspace-content story-panel image-panel">
       <div className="panel-heading story-panel-heading">
         <div><div className="eyebrow">STEP 04 · CHATGPT IMAGE WORKFLOW</div><h2>Image studio</h2><p>Prepare prompts, create illustrations in ChatGPT manually, then bring the images back into your project.</p></div>
-        <div className="story-heading-actions"><button className="secondary-button small-button" onClick={() => void load()} disabled={loading}><RefreshCw size={14} />Refresh plan</button></div>
+        <div className="story-heading-actions"><button className="secondary-button small-button" onClick={() => void load()} disabled={loading || busy || !!pendingUploads.length}><RefreshCw size={14} />Refresh plan</button></div>
       </div>
       {error && <div className="story-alert story-alert-error">{error}<button onClick={() => setError('')} aria-label="Dismiss"><X size={14} /></button></div>}
       {notice && <div className="story-alert story-alert-success"><Check size={14} />{notice}<button onClick={() => setNotice('')} aria-label="Dismiss"><X size={14} /></button></div>}
@@ -267,14 +311,14 @@ export default function ImagePanel({ project }: { project: Project }) {
           <section className="settings-card image-library-card">
             <div className="image-library-heading">
               <div><h3>My saved styles</h3><p>Reusable across projects. Editing or deleting a saved style never changes existing project prompts.</p></div>
-              <button className="secondary-button small-button" onClick={newSavedStyle} disabled={libraryBusy}><Plus size={14} />Save as new style</button>
+              <div className="image-library-actions"><button className="secondary-button small-button" onClick={() => styleFileRef.current?.click()} disabled={libraryBusy}><Upload size={14} />Import JSON</button><input ref={styleFileRef} type="file" accept=".json,application/json" hidden onChange={(event) => { const file = event.currentTarget.files?.[0]; event.currentTarget.value = ''; void importStyles(file); }} /><button className="secondary-button small-button" disabled={libraryBusy || !savedStyles.length} onClick={() => exportStyles(savedStyles, 'pixelscroll-styles.json')}><Download size={14} />Export all</button><button className="secondary-button small-button" onClick={newSavedStyle} disabled={libraryBusy}><Plus size={14} />Save as new style</button></div>
             </div>
             {libraryError && <div className="story-alert story-alert-error">{libraryError}<button onClick={() => void refreshLibrary()} aria-label="Retry loading styles"><RefreshCw size={14} /></button></div>}
             {savedStyles.length ? <div className="image-library-list">{savedStyles.map((item) => <div className="image-library-entry" key={item.id}>
               <div className="image-library-info"><strong>{item.name}</strong><p>{item.style}</p></div>
               <div className="image-library-actions">
                 <button className="secondary-button small-button" onClick={() => applySavedStyle(item)} disabled={libraryBusy || busy}>Use</button>
-                <button className="text-button" aria-label={`Edit ${item.name}`} title="Edit style" onClick={() => editSavedStyle(item)} disabled={libraryBusy}><Pencil size={14} /></button>
+                <button className="text-button" title="Export JSON" aria-label={`Export ${item.name}`} onClick={() => exportStyles([item], 'pixelscroll-style.json')} disabled={libraryBusy}><Download size={14} /></button><button className="text-button" aria-label={`Edit ${item.name}`} title="Edit style" onClick={() => editSavedStyle(item)} disabled={libraryBusy}><Pencil size={14} /></button>
                 <button className="text-button" aria-label={`Duplicate ${item.name}`} title="Duplicate style" onClick={() => void duplicateSavedStyle(item)} disabled={libraryBusy}><Copy size={14} /></button>
                 <button className="text-button" aria-label={`Delete ${item.name}`} title="Delete style" onClick={() => void removeSavedStyle(item)} disabled={libraryBusy}><Trash2 size={14} /></button>
               </div>
@@ -297,8 +341,9 @@ export default function ImagePanel({ project }: { project: Project }) {
 
         {tab === 'scenes' && <>
           <div className="image-batch-toolbar"><div><h3>Scene illustrations</h3><p>{missingUnits.length} image units still need an illustration.</p></div><div className="image-batch-controls"><label><span>Batch size</span><select className="select-control compact-select" value={batchSize} onChange={(event) => setBatchSize(Number(event.target.value))}>{[1,2,3,4,5,6,8,10,12,15,20].map((n) => <option key={n} value={n}>{n}</option>)}</select></label><button className="secondary-button small-button" onClick={buildBatchPrompt} disabled={!missingUnits.length}><Clipboard size={13} />Copy next batch prompt</button></div></div>
-          <section className="settings-card bulk-upload-card"><div className="bulk-upload-heading"><div><strong>Bulk upload images in order</strong><span>Select multiple ChatGPT downloads and assign them to consecutive image units.</span></div><button className="secondary-button small-button" onClick={() => bulkInputRef.current?.click()} disabled={busy || !plan.units.length}><Upload size={13} />Choose images</button></div><div className="bulk-upload-controls"><label><span>Starting at</span><select className="select-control" value={bulkStart} onChange={(event) => setBulkStart(event.target.value)}>{plan.units.map((unit) => <option key={unit.unit_id} value={unit.unit_id}>Image {unit.index} · {unit.kind === 'beat' ? `Beat ${unit.beat_ids[0]}` : `${unit.kind} card`}{unit.active_image ? ' · replace' : ' · missing'}</option>)}</select></label><label><span>File order</span><select className="select-control" value={sortMode} onChange={(event) => setSortMode(event.target.value as SortMode)}><option value="download">Download time</option><option value="filename">Filename</option></select></label></div><input ref={bulkInputRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(event) => { const selected = event.currentTarget.files; void handleBulkFiles(selected); event.currentTarget.value = ''; }} /><div className="field-hint">Download time uses the file's modified timestamp. Check the assignment order after selecting files.</div></section>
-          {plan.units.length ? <div className="image-unit-list">{plan.units.map((unit) => <ImageUnitCard key={unit.unit_id} project={project} unit={unit} uploading={uploadingUnit === unit.unit_id} busy={busy} versionsOpen={versionUnit === unit.unit_id} onUpload={(file) => void uploadUnit(unit, file)} onCopy={() => void copyText(unit.prompt, `Image ${unit.index} prompt`)} onVersions={() => void showVersions(unit)} onSelectVersion={(version) => void chooseVersion(unit, version)} />)}</div> : <div className="story-empty"><div className="story-empty-icon"><FileImage size={23} /></div><h3>No image units yet</h3><p>Import a script JSON beat sheet first. Pixelscroll will create one image unit per beat or group.</p></div>}
+          <label className="field-hint"><input type="checkbox" checked={proceduralBatch} onChange={event => setProceduralBatch(event.target.checked)} /> Experimental sequential batch instructions (try 3–5 images; external tool behavior is not guaranteed)</label>
+          <section className="settings-card bulk-upload-card"><div className="bulk-upload-heading"><div><strong>Bulk upload images in order</strong><span>Select multiple ChatGPT downloads and assign them to consecutive image units.</span></div><button className="secondary-button small-button" onClick={() => bulkInputRef.current?.click()} disabled={busy || !bulkStart || !!pendingUploads.length}><Upload size={13} />Choose images</button></div><div className="bulk-upload-controls"><label><span>Starting at</span><select className="select-control" value={bulkStart} disabled={busy || !!pendingUploads.length} onChange={(event) => setBulkStart(event.target.value)}><option value="" disabled>No eligible slot selected</option>{plan.units.filter(unit => replaceFilled || !unit.active_image).map((unit) => <option key={unit.unit_id} value={unit.unit_id}>Image {unit.index} · {unit.kind === 'beat' ? `Beat ${unit.beat_ids[0]}` : `${unit.kind} card`}{unit.active_image ? ' · replace' : ' · missing'}</option>)}</select></label><label><span>File order</span><select className="select-control" value={sortMode} disabled={busy || !!pendingUploads.length} onChange={(event) => setSortMode(event.target.value as SortMode)}><option value="download">Download time</option><option value="filename">Filename</option></select></label></div><input ref={bulkInputRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(event) => { const selected = event.currentTarget.files; void handleBulkFiles(selected); event.currentTarget.value = ''; }} /><div className="field-hint">Download time uses the file's modified timestamp. Verify the filename-to-slot mapping before confirming.</div><label className="field-hint"><input type="checkbox" disabled={busy || !!pendingUploads.length} checked={replaceFilled} onChange={event => { const replace = event.target.checked; setReplaceFilled(replace); setBulkStart(plan.units.find(unit => !unit.active_image)?.unit_id ?? (replace ? plan.units[0]?.unit_id ?? '' : '')); }} /> Allow replacement of existing images (creates new versions)</label>{pendingUploads.length > 0 && <div className="image-library-editor"><strong>Confirm upload mapping</strong>{pendingUploads.map(({file, unit}) => <p key={unit.unit_id}>Image {String(unit.index).padStart(3,'0')}: {file.name}{unit.active_image ? ' · replace' : ''}</p>)}<div className="image-library-actions"><button className="secondary-button small-button" disabled={busy} onClick={() => setPendingUploads([])}>Cancel</button><button className="primary-button small-button" disabled={busy} onClick={() => void confirmBulkUpload()}>{busy ? 'Uploading…' : 'Confirm upload'}</button></div></div>}</section>
+          {plan.units.length ? <div className="image-unit-list">{plan.units.map((unit) => <ImageUnitCard key={unit.unit_id} project={project} unit={unit} uploading={busy || uploadingUnit === unit.unit_id} busy={busy} versionsOpen={versionUnit === unit.unit_id} onUpload={(file) => void uploadUnit(unit, file)} onCopy={() => void copyText(`IMAGE ${String(unit.index).padStart(3,'0')} (identifier only; do not draw):\n${unit.prompt}`, `Image ${unit.index} prompt`)} onVersions={() => void showVersions(unit)} onSelectVersion={(version) => void chooseVersion(unit, version)} />)}</div> : <div className="story-empty"><div className="story-empty-icon"><FileImage size={23} /></div><h3>No image units yet</h3><p>Import a script JSON beat sheet first. Pixelscroll will create one image unit per beat or group.</p></div>}
         </>}
       </>}
       <div className="story-footnote"><Download size={14} />Images are created in ChatGPT manually. Pixelscroll only manages prompts, local uploads and version history.</div>

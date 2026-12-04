@@ -151,3 +151,37 @@ def delete_art_style(ident: str) -> dict[str, str]:
         if result.rowcount != 1:
             raise HTTPException(status_code=404, detail="Saved style not found")
     return {"id": ident, "status": "deleted"}
+
+
+def import_art_styles(payload: Any) -> dict[str, Any]:
+    """Validate the entire JSON collection before importing; never overwrite styles."""
+    entries = payload if isinstance(payload, list) else [payload]
+    if not entries or len(entries) > 500:
+        raise HTTPException(status_code=400, detail="Import 1 to 500 styles at a time")
+    cleaned = []
+    for index, entry in enumerate(entries, 1):
+        if not isinstance(entry, dict) or not isinstance(entry.get("name"), str) or not isinstance(entry.get("description"), str):
+            raise HTTPException(status_code=400, detail=f"Style {index} must contain name and description strings")
+        cleaned.append((_clean_name(entry["name"]), _clean_style(entry["description"])))
+    imported, skipped, renamed = 0, 0, 0
+    with catalog_connection() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        _migrate_legacy_custom_styles(conn)
+        for base, style in cleaned:
+            name, n = base, 2
+            while True:
+                existing = conn.execute("SELECT style FROM art_styles WHERE name_key=?", (name.casefold(),)).fetchone()
+                if not existing:
+                    now = _now()
+                    conn.execute("INSERT INTO art_styles(id,name,name_key,style,created_at,updated_at) VALUES(?,?,?,?,?,?)",
+                                 (f"style-{uuid.uuid4().hex}", name, name.casefold(), style, now, now))
+                    imported += 1
+                    renamed += int(name != base)
+                    break
+                if existing["style"] == style:
+                    skipped += 1
+                    break
+                suffix = f" ({n})"
+                name = base[:80-len(suffix)] + suffix
+                n += 1
+    return {"imported": imported, "skipped": skipped, "renamed": renamed}

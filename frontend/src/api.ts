@@ -276,6 +276,7 @@ export const api = {
     return response.json() as Promise<Character>;
   },
   characterSheetUrl: (id: string, characterId: string, updatedAt?: string) => `${API_BASE}/projects/${encodeURIComponent(id)}/characters/${encodeURIComponent(characterId)}/reference-image${updatedAt ? `?v=${encodeURIComponent(updatedAt)}` : ''}`,
+  importArtStyles: (payload: unknown) => request<{ imported: number; skipped: number; renamed: number }>('/art-styles/import', { method: 'POST', body: JSON.stringify(payload) }),
   listArtStyles: () => request<SavedArtStyle[]>('/art-styles'),
   createArtStyle: (name: string, style: string) => request<SavedArtStyle>('/art-styles', { method: 'POST', body: JSON.stringify({ name, style }) }),
   updateArtStyle: (id: string, name: string, style: string) => request<SavedArtStyle>(`/art-styles/${encodeURIComponent(id)}`, { method: 'PUT', body: JSON.stringify({ name, style }) }),
@@ -284,9 +285,9 @@ export const api = {
   getImagePlan: (id: string) => request<ImagePlan>(`/projects/${encodeURIComponent(id)}/images/plan`),
   saveImageStyle: (id: string, style: string) => request<ImagePlan>(`/projects/${encodeURIComponent(id)}/images/style`, { method: 'PUT', body: JSON.stringify({ style }) }),
   imageUnitUrl: (id: string, unitId: string, cacheKey?: string | number) => `${API_BASE}/projects/${encodeURIComponent(id)}/image-units/${encodeURIComponent(unitId)}/image${cacheKey ? `?v=${encodeURIComponent(String(cacheKey))}` : ''}`,
-  uploadUnitImage: async (id: string, unitId: string, file: File): Promise<{ unit_id: string; lead_beat_id: string; version: number; path: string; status: string }> => {
+  uploadUnitImage: async (id: string, unitId: string, file: File, missingOnly = false): Promise<{ unit_id: string; lead_beat_id: string; version: number; path: string; status: string }> => {
     const form = new FormData(); form.append('file', file);
-    const response = await fetch(`${API_BASE}/projects/${encodeURIComponent(id)}/image-units/${encodeURIComponent(unitId)}/image`, { method: 'POST', body: form });
+    const response = await fetch(`${API_BASE}/projects/${encodeURIComponent(id)}/image-units/${encodeURIComponent(unitId)}/image?missing_only=${missingOnly}`, { method: 'POST', body: form });
     if (!response.ok) { let message = `Upload failed (${response.status})`; try { message = (await response.json()).detail ?? message; } catch { /* Keep status. */ } throw new Error(message); }
     return response.json();
   },
