@@ -1,0 +1,1 @@
+Pixelscroll 0.5.8 installer-only patch. Removes the Inno Setup Launch Pixelscroll option. Extract over source project root. Recompile installer with ISCC.exe; no app rebuild needed if backend\dist\Pixelscroll is already current.
