@@ -7,7 +7,7 @@ import sys
 from pathlib import Path
 
 APP_NAME = "Pixelscroll"
-APP_VERSION = "0.6.4"
+APP_VERSION = "0.6.5"
 
 
 def get_data_root() -> Path:

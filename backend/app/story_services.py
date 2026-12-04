@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+import sys
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -474,7 +475,9 @@ def get_prompt_text(genre: str) -> str:
     filename = {"storyteller": "storyteller.txt", "explainer": "explainer.txt", "comic": "comic.txt"}.get(genre)
     if not filename:
         raise HTTPException(status_code=400, detail="Unknown project type")
-    path = Path(__file__).resolve().parents[2] / "prompts" / filename
+    root = (Path(getattr(sys, "_MEIPASS", Path(sys.executable).resolve().parent))
+            if getattr(sys, "frozen", False) else Path(__file__).resolve().parents[2])
+    path = root / "prompts" / filename
     if not path.is_file():
         raise HTTPException(status_code=404, detail="The prompt template is missing from this installation")
     return path.read_text(encoding="utf-8")

@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_single_release_version():
-    assert APP_VERSION == "0.6.4"
+    assert APP_VERSION == "0.6.5"
     assert json.loads((ROOT / "frontend/package.json").read_text())["version"] == APP_VERSION
     assert f'#define AppVersion "{APP_VERSION}"' in (ROOT / "installer/pixelscroll.iss").read_text()
 

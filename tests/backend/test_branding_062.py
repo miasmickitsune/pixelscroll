@@ -1,4 +1,4 @@
-"""Branding and Windows metadata regression guards for personal build 0.6.4."""
+"""Branding and Windows metadata regression guards for personal build 0.6.5."""
 from __future__ import annotations
 
 import json
@@ -18,7 +18,7 @@ def source(path: str) -> str:
 
 
 def test_branded_versions_are_aligned():
-    assert APP_VERSION == '0.6.4'
+    assert APP_VERSION == '0.6.5'
     assert json.loads(source('frontend/package.json'))['version'] == APP_VERSION
     assert f'#define AppVersion "{APP_VERSION}"' in source('installer/pixelscroll.iss')
 
@@ -36,7 +36,7 @@ def test_windows_icon_has_all_required_sizes():
         _, _, _, _, _, _, byte_count, offset = struct.unpack_from('<BBBBHHII', raw, 6 + index * 16)
         assert raw[offset:offset + 4] == b'\x28\x00\x00\x00'
         assert byte_count > 40
-    assert (BRAND / 'pixelscroll-0.6.4.ico').read_bytes() == raw
+    assert (BRAND / 'pixelscroll-0.6.5.ico').read_bytes() == raw
     with Image.open(BRAND / 'pixelscroll-app-icon-1024.png') as icon:
         assert icon.size == (1024, 1024)
         assert icon.mode == 'RGBA'
@@ -45,8 +45,8 @@ def test_windows_icon_has_all_required_sizes():
 def test_installer_uses_branded_icon_without_reenabling_bad_launch_now():
     config = source('installer/pixelscroll.iss')
     assert r'SetupIconFile=..\assets\branding\pixelscroll.ico' in config
-    assert r'IconFilename: "{app}\_internal\branding\pixelscroll-0.6.4.ico"' in config
-    assert r'UninstallDisplayIcon={app}\_internal\branding\pixelscroll-0.6.4.ico' in config
+    assert r'IconFilename: "{app}\_internal\branding\pixelscroll-0.6.5.ico"' in config
+    assert r'UninstallDisplayIcon={app}\_internal\branding\pixelscroll-0.6.5.ico' in config
     assert r'WizardImageFile=..\assets\branding\installer-wizard.bmp' in config
     assert r'WizardSmallImageFile=..\assets\branding\installer-small.bmp' in config
     assert 'IconFilename:' in config
@@ -68,7 +68,7 @@ def test_windows_build_embeds_icon_and_version_info():
     module = module_from_spec(spec)
     assert spec and spec.loader
     spec.loader.exec_module(module)
-    for version in ('0.6.4', '1.3.8'):
+    for version in ('0.6.5', '1.3.8'):
         resource = module.generate(version)
         assert 'VSVersionInfo(' in resource
         assert f"StringStruct('FileVersion', '{version}.0')" in resource

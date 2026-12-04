@@ -1,6 +1,6 @@
 ; Inno Setup starter script. Build the PyInstaller onedir application first.
 #define AppName "Pixelscroll"
-#define AppVersion "0.6.4"
+#define AppVersion "0.6.5"
 #define AppPublisher "Pixelscroll"
 #define AppExeName "Pixelscroll.exe"
 
@@ -21,7 +21,7 @@ RestartApplications=no
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-UninstallDisplayIcon={app}\_internal\branding\pixelscroll-0.6.4.ico
+UninstallDisplayIcon={app}\_internal\branding\pixelscroll-0.6.5.ico
 SetupIconFile=..\assets\branding\pixelscroll.ico
 WizardImageFile=..\assets\branding\installer-wizard.bmp
 WizardSmallImageFile=..\assets\branding\installer-small.bmp
@@ -33,6 +33,6 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 Source: "..\backend\dist\Pixelscroll\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{group}\Pixelscroll"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\_internal\branding\pixelscroll-0.6.4.ico"
-Name: "{autodesktop}\Pixelscroll"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\_internal\branding\pixelscroll-0.6.4.ico"; Tasks: desktopicon
+Name: "{group}\Pixelscroll"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\_internal\branding\pixelscroll-0.6.5.ico"
+Name: "{autodesktop}\Pixelscroll"; Filename: "{app}\{#AppExeName}"; IconFilename: "{app}\_internal\branding\pixelscroll-0.6.5.ico"; Tasks: desktopicon
 

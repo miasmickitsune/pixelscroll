@@ -1,15 +1,15 @@
 # Pixelscroll — production-driven development backlog
 
-Baseline: 0.6.4. Updated 2026-12-04. No code changes implied. First complete production finished; priorities below are proposed, not committed release scope. Keep image generation manual in a separate ChatGPT chat; no chat-site automation or required API keys.
+Baseline: 0.6.4; current source candidate: 0.6.5. Updated 2026-12-04. See release notes for implementation and validation status. First complete production finished; priorities below are proposed, not committed release scope. Keep image generation manual in a separate ChatGPT chat; no chat-site automation or required API keys.
 
 ## Issues and feature candidates
 
 | ID | Item | Proposed priority / status |
 |---|---|---|
-| PS-001 | Direct script/beat JSON import from file; retain paste and support drag/drop; validate before applying | High |
-| PS-002 | Installed app Copy prompt reports template missing; reproduce and fix packaging/path issue | High, cause unverified |
-| PS-003 | Import/export reusable art styles as JSON: `name`, `description` | High |
-| PS-004 | Batch style import, duplicate-name handling | Medium |
+| PS-001 | Direct script/beat JSON import from file; retain paste and support drag/drop; validate before applying | Implemented in 0.6.5; Windows UI QA pending |
+| PS-002 | Installed app Copy prompt reports template missing; reproduce and fix packaging/path issue | Frozen resource lookup fixed in 0.6.5; installed QA pending |
+| PS-003 | Import/export reusable art styles as JSON: `name`, `description` | Implemented in 0.6.5; Windows UI QA pending |
+| PS-004 | Batch style import, duplicate-name handling | Implemented in 0.6.5; Windows UI QA pending |
 | PS-005 | Separate character sheet layout instructions from scene page layout | Medium |
 | PS-006 | Render a selected range of beats/pages as preview | High |
 | PS-007 | Beat-synchronized panel scrolling, with smooth transitions and continuous mode retained | High, design/test first |
@@ -21,16 +21,16 @@ Baseline: 0.6.4. Updated 2026-12-04. No code changes implied. First complete pro
 | PS-013 | Optional background music/environmental ambience | Medium |
 | PS-014 | Per-beat narration overrides and pronunciation controls | Medium |
 | PS-015 | Audio mastering and loudness normalization; compare actual output, avoid clipping | High |
-| PS-016 | Auto-advance bulk upload starting point to next missing image after successful upload | High, reported workflow issue |
-| PS-017 | Procedural batch wrapper: separate tool tasks, one page per isolated prompt, no merged pages, inspect and track output | Experiment before implementation |
-| PS-018 | Stable absolute page/slot numbers in all exported prompts, optional manifest and filename suggestions | High |
-| PS-019 | Continue-safe batch workflow: resume first unfinished page, avoid regenerating approved pages | Experiment |
-| PS-020 | Optional continuity reference suggestions: canonical character sheets plus relevant approved previous scene/location | Medium, experiment |
-| PS-021 | Default batch size five; three for difficult scenes, allow user choice; no unverified universal limit claim | Medium, user experience |
-| PS-022 | Skip already-filled slots by default in missing-only bulk upload; explicit replace mode; show mapping before committing | High |
-| PS-023 | Investigate numbered generated file export and one ZIP download; fallback to manual download/import; never promise unsupported file access | Research only |
-| PS-024 | Hide FFmpeg console windows during desktop production; preserve diagnostic output | High |
-| PS-025 | Report progress during clip joining and final encoding, not only per-image rendering | High |
+| PS-016 | Auto-advance bulk upload starting point to next missing image after successful upload | Implemented in 0.6.5; Windows UI QA pending |
+| PS-017 | Procedural batch wrapper: separate tool tasks, one page per isolated prompt, no merged pages, inspect and track output | Optional experiment in 0.6.5; A/B evaluation pending |
+| PS-018 | Stable absolute page/slot numbers in all exported prompts, optional manifest and filename suggestions | Absolute slot labels in copied scene prompts; manifest deferred |
+| PS-019 | Continue-safe batch workflow: resume first unfinished page, avoid regenerating approved pages | Prompt instructions added; external behavior unverified |
+| PS-020 | Optional continuity reference suggestions: canonical character sheets plus relevant approved previous scene/location | Optional previous approved image instruction; automatic reference selection deferred |
+| PS-021 | Default batch size five; three for difficult scenes, allow user choice; no unverified universal limit claim | Default five in 0.6.5; external behavior unverified |
+| PS-022 | Skip already-filled slots by default in missing-only bulk upload; explicit replace mode; show mapping before committing | Implemented in 0.6.5 UI with backend missing-only protection; QA pending |
+| PS-023 | Investigate numbered generated file export and one ZIP download; fallback to manual download/import; never promise unsupported file access | Optional conditional ZIP request only; external capability unverified |
+| PS-024 | Hide FFmpeg console windows during desktop production; preserve diagnostic output | Render and diagnostics subprocess flags added; Windows QA pending |
+| PS-025 | Report progress during clip joining and final encoding, not only per-image rendering | Stage messages implemented; live encoding percentage deferred |
 | PS-026 | Profile and optimize long-video assembly speed and memory usage | High, benchmark first |
 | PS-027 | Location and environment reference library | High |
 | PS-028 | Recurring object and equipment reference library | High |
@@ -52,4 +52,4 @@ Baseline: 0.6.4. Updated 2026-12-04. No code changes implied. First complete pro
 
 ## Scope
 
-First full production validated the manual image workflow and identified narration, scrolling, upload and final assembly friction. Preserve project compatibility. No code changes implied. Priorities remain provisional.
+First full production validated the manual image workflow and identified narration, scrolling, upload and final assembly friction. Preserve project compatibility. See version-specific release notes for current implementation status. Priorities remain provisional.
