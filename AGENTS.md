@@ -25,3 +25,6 @@ Pixelscroll is a local-first Windows desktop studio for original illustrated fic
 - Run the version-specific Windows checklist, preserve test results, and document any blocked validation.
 
 See `docs/BACKLOG.md`, `docs/REPOSITORY_BASELINE.md`, `README.md`, and the newest release notes for current scope and outstanding issues.
+
+## Pending production experiment
+Until the user reports results, include a reminder in development handoffs to test sequential image generation with **at least 10 actual images** (two batches of five minimum). See the backlog for metrics. Prompt construction alone does not count; no automatic chat-site interaction.

@@ -12,7 +12,7 @@ from pathlib import Path
 
 from fastapi import Body, FastAPI, File, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from starlette.background import BackgroundTask
 from fastapi.staticfiles import StaticFiles
 
@@ -23,10 +23,10 @@ from .db import initialize_catalog
 from .jobs import get_job, latest_job, mark_interrupted_jobs, pause_job, start_job
 from .runtime_manager import mark_runtime_install_interrupted, runtime_status, start_runtime_install
 from .webview2 import get_webview2_version
-from .pipelines.audio import generate_project_audio, get_audio_path, list_audio_assets
+from .pipelines.audio import generate_project_audio, get_audio_path, list_audio_assets, audition_voice
 from .pipelines.assemble import assemble_project_video, get_video_info, get_video_path
 from .schemas import (
-    BeatCreate, BeatSheetIngest, BeatUpdate, CharacterCreate, CharacterUpdate, GenerateRequest,
+    BeatCreate, BeatSheetIngest, BeatUpdate, CharacterCreate, CharacterUpdate, GenerateRequest, VoiceAuditionRequest,
     BeatOrderUpdate, GroupingUpdate, ImageStyleUpdate, SavedStylePayload, ImageVersionSelect, ProjectCreate, ProjectDetail, ProjectSettingsUpdate, ProjectSummary,
 )
 from .services import (create_project, delete_project, get_project, list_projects, update_project_settings,
@@ -359,6 +359,11 @@ def projects_restore(file: UploadFile = File(...)):
         return project
     finally:
         file.file.close()
+
+
+@app.post("/api/narration/audition")
+def narration_audition(payload: VoiceAuditionRequest):
+    return Response(audition_voice(payload.text, payload.voice_id, payload.speed), media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
 @app.get("/api/projects/{project_id}/audio")

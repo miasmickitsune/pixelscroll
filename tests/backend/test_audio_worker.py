@@ -45,7 +45,7 @@ def _fake_kokoro(tmp_path: Path) -> Path:
     return stub_dir
 
 
-def _run_worker(tmp_path: Path, project_dir: Path, db_path: Path, *, pause: bool = False):
+def _run_worker(tmp_path: Path, project_dir: Path, db_path: Path, *, pause: bool = False, mode: str = "single_narrator"):
     worker = Path(__file__).resolve().parents[2] / "backend" / "worker" / "audio_worker.py"
     events = tmp_path / "events.jsonl"
     control = tmp_path / "pause.request"
@@ -54,7 +54,7 @@ def _run_worker(tmp_path: Path, project_dir: Path, db_path: Path, *, pause: bool
     payload = {
         "db_path": str(db_path),
         "project_dir": str(project_dir),
-        "mode": "single_narrator",
+        "mode": mode,
         "force": False,
         "beat_ids": None,
         "lock_path": str(tmp_path / "audio-inference.lock"),
@@ -94,3 +94,30 @@ def test_isolated_audio_worker_honours_pause_before_start(tmp_path: Path):
         row = conn.execute("SELECT audio_status FROM beats WHERE id='beat-1'").fetchone()
     assert row[0] == "pending"
     assert any(event["type"] == "paused" for event in events)
+
+def test_isolated_worker_uses_global_speed(tmp_path):
+    project_dir, db_path = _make_audio_project(tmp_path)
+    with managed_connect(db_path) as conn:
+        conn.execute("INSERT INTO project_settings(key,value) VALUES(?,?)", ("narrator_speed", json.dumps(0.9)))
+    result, _ = _run_worker(tmp_path, project_dir, db_path)
+    assert result.returncode == 0, result.stderr
+    with sqlite3.connect(db_path) as conn:
+        assert conn.execute("SELECT audio_sig FROM beats").fetchone()[0] == audio_signature("A small test sentence.", "af_heart", 0.9)
+
+
+def test_worker_audition_has_no_project_database(tmp_path):
+    import wave
+    worker = Path(__file__).resolve().parents[2] / "backend" / "worker" / "audio_worker.py"
+    payload = tmp_path / "payload.json"
+    payload.write_text(json.dumps({"audition": {"text": "Custom sample", "voice_id": "am_onyx", "speed": 0.9},
+                                   "lock_path": str(tmp_path / "audio.lock")}))
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(_fake_kokoro(tmp_path)) + os.pathsep + env.get("PYTHONPATH", "")
+    result = subprocess.run([sys.executable, str(worker), "--payload", str(payload),
+                             "--events", str(tmp_path / "events.jsonl"), "--control", str(tmp_path / "pause.request")],
+                            capture_output=True, text=True, env=env, timeout=60)
+    assert result.returncode == 0, result.stderr
+    with wave.open(str(tmp_path / "audition.wav"), "rb") as audio:
+        assert audio.getframerate() == 24000
+        assert audio.getnframes() == 24000
+    assert not list(tmp_path.rglob("*.sqlite"))

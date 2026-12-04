@@ -2,7 +2,7 @@
 
 Pixelscroll is a local-first Windows desktop studio for turning original writing into illustrated, narrated videos.
 
-**Current source build:** `0.6.5` — workflow reliability update. See [release notes](docs/RELEASE_NOTES_0.6.5.md) and [Windows acceptance checklist](docs/QA_0.6.5_WORKFLOW.md). Windows installer and portable validation are pending.
+**Current source build:** `0.7.0` Alpha 1 — narration controls, not a stable release. See [release notes and acceptance checklist](docs/RELEASE_NOTES_0.7.0_ALPHA1.md). The 0.6.5 baseline passed 29 user-reported Windows checks; actual sequential image generation remains pending.
 
 The code is primarily maintained for **personal content creation**, not sold or offered as a managed service. Publishing the source to a hobby GitHub repository is optional. The desktop build now has a consistent application icon, Windows version properties, branded installer, and frontend assets. This is not a claim of having passed clean-PC distribution testing.
 

@@ -77,7 +77,7 @@ def _voice_for_beat(project: dict[str, Any], settings: dict[str, Any], beat: sql
         character = characters.get(str(beat["primary_character_id"]))
         if character and character["voice_id"]:
             return str(character["voice_id"]), float(character["voice_speed"] or 1.0)
-    return narrator, 1.0
+    return narrator, float(settings.get("narrator_speed") or 1.0)
 
 
 def _generate_project_audio_isolated(
@@ -405,3 +405,92 @@ def get_audio_path(project_id: str, beat_id: str) -> Path:
     if project_dir not in path.parents or not path.is_file():
         raise HTTPException(status_code=404, detail="The narration file is missing")
     return path
+
+
+_audition_lock = threading.Lock()
+
+
+def audition_voice(text: str, voice_id: str, speed: float) -> bytes:
+    """Generate an isolated, disposable sample; never alter project assets."""
+    if not _audition_lock.acquire(blocking=False):
+        raise HTTPException(status_code=409, detail="A voice audition is already running.")
+    try:
+        return _audition_voice(text, voice_id, speed)
+    finally:
+        _audition_lock.release()
+
+
+def _audition_voice(text: str, voice_id: str, speed: float) -> bytes:
+    python_exe = get_audio_python_path()
+    if python_exe:
+        healthy, diagnostic = check_audio_python(python_exe, force=True)
+        if not healthy:
+            raise HTTPException(status_code=503, detail="Repair local narration tools before auditioning.")
+        worker = get_audio_worker_path()
+        if not worker:
+            raise HTTPException(status_code=503, detail="The isolated narration worker is missing.")
+        root = get_data_root() / "Runtime"
+        root.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="audition-", dir=root) as temporary:
+            directory = Path(temporary)
+            payload = directory / "payload.json"
+            events = directory / "events.jsonl"
+            control = directory / "pause.request"
+            payload.write_text(json.dumps({"audition": {"text": text, "voice_id": voice_id, "speed": speed},
+                                          "lock_path": str(root / "audio-inference.lock")}), encoding="utf-8")
+            env = dict(os.environ)
+            model_dir = get_data_root() / "Models" / "HuggingFace"
+            env.update(HF_HOME=str(model_dir), HF_HUB_CACHE=str(model_dir / "hub"),
+                       TOKENIZERS_PARALLELISM="false", PYTHONUTF8="1",
+                       OMP_NUM_THREADS=str(max(1, min(4, (os.cpu_count() or 2) // 2))))
+            env["MKL_NUM_THREADS"] = env["OMP_NUM_THREADS"]
+            try:
+                with (directory / "worker.log").open("w", encoding="utf-8") as log:
+                    process = subprocess.Popen([str(python_exe), str(worker), "--payload", str(payload),
+                                                "--events", str(events), "--control", str(control)],
+                                               cwd=str(directory), env=env, stdout=log, stderr=subprocess.STDOUT,
+                                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                    with _child_process_lock:
+                        _child_processes.add(process)
+                    try:
+                        code = process.wait(timeout=180)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+                        raise HTTPException(status_code=504, detail="Voice audition timed out; try again when narration is idle.")
+                    finally:
+                        with _child_process_lock:
+                            _child_processes.discard(process)
+            except OSError as exc:
+                raise HTTPException(status_code=503, detail="Could not start the narration engine.") from exc
+            output = directory / "audition.wav"
+            if code or not output.is_file():
+                detail = "Voice audition failed. Check local narration tools and selected voice."
+                if events.is_file():
+                    for line in events.read_text(encoding="utf-8").splitlines():
+                        try:
+                            event = json.loads(line)
+                            if event.get("type") == "error":
+                                detail = str(event.get("message") or detail)[:500]
+                        except json.JSONDecodeError:
+                            continue
+                raise HTTPException(status_code=422, detail=detail)
+            return output.read_bytes()
+    if getattr(sys, "frozen", False):
+        raise HTTPException(status_code=503, detail="Install local narration tools before auditioning.")
+    try:
+        import io
+        import numpy as np
+        import soundfile as sf
+        with _inference_lock:
+            chunks = [_audio_array(audio) for _, _, audio in _get_pipeline(voice_id[0])(text, voice=voice_id, speed=speed)]
+        if not chunks:
+            raise RuntimeError("No audition audio returned.")
+        samples = np.concatenate(chunks)
+        if not np.isfinite(samples).all():
+            raise RuntimeError("Invalid audio samples.")
+        buffer = io.BytesIO()
+        sf.write(buffer, samples, _SAMPLE_RATE, format="WAV", subtype="PCM_16")
+        return buffer.getvalue()
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Voice audition failed: {str(exc)[:400]}") from exc

@@ -62,8 +62,37 @@ def release_process_lock(stream) -> None:
         stream.close()
 
 
+def run_audition(payload, output_dir: Path, events_path: Path, control_path: Path) -> int:
+    lock = acquire_process_lock(Path(payload["lock_path"]), control_path, events_path)
+    if lock is None:
+        return 75
+    try:
+        import numpy as np
+        import soundfile as sf
+        from kokoro import KPipeline
+        sample = payload["audition"]
+        voice, speed = sample["voice_id"], float(sample["speed"])
+        chunks = []
+        for _, _, audio in KPipeline(lang_code=voice[0])(sample["text"], voice=voice, speed=speed):
+            value = audio.detach().cpu().numpy() if hasattr(audio, "detach") else audio
+            array = np.asarray(value, dtype=np.float32).reshape(-1)
+            if array.size:
+                chunks.append(array)
+        if not chunks:
+            raise RuntimeError("Kokoro returned no audition audio.")
+        samples = np.concatenate(chunks)
+        if not np.isfinite(samples).all():
+            raise RuntimeError("Kokoro returned invalid audio samples.")
+        sf.write(str(output_dir / "audition.wav"), samples, 24_000, subtype="PCM_16")
+        return 0
+    finally:
+        release_process_lock(lock)
+
+
 def run(payload_path: Path, events_path: Path, control_path: Path) -> int:
     payload = json.loads(payload_path.read_text(encoding="utf-8"))
+    if payload.get("audition"):
+        return run_audition(payload, payload_path.parent, events_path, control_path)
     db_path = Path(payload["db_path"]).resolve()
     project_dir = Path(payload["project_dir"]).resolve()
     project_mode = str(payload.get("mode") or "single_narrator")
@@ -149,7 +178,7 @@ def run(payload_path: Path, events_path: Path, control_path: Path) -> int:
                     continue
 
                 voice_id = narrator_voice
-                speed = 1.0
+                speed = float(settings.get("narrator_speed") or 1.0)
                 primary_id = beat["primary_character_id"]
                 if project_mode == "multi_voice" and primary_id:
                     character = characters.get(str(primary_id))

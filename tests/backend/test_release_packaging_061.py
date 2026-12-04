@@ -17,7 +17,7 @@ def _script(path: str) -> str:
 
 
 def test_release_versions_are_consistent():
-    assert APP_VERSION == "0.6.5"
+    assert APP_VERSION == "0.7.0"
     assert json.loads(_script("frontend/package.json"))["version"] == APP_VERSION
     assert f'#define AppVersion "{APP_VERSION}"' in _script("installer/pixelscroll.iss")
 
