@@ -19,6 +19,7 @@ from .schemas import ProjectCreate, ProjectSettingsUpdate
 
 DEFAULT_SETTINGS: dict[str, object] = {
     "narrator_voice_id": "af_heart",
+    "narrator_speed": 1.0,
     "burn_subtitles": True,
     "video_zoom": 0.05,
     "framing": "fit",
@@ -244,7 +245,7 @@ def get_project(project_id: str) -> dict[str, object]:
     if not project_path.is_dir():
         raise HTTPException(status_code=409, detail="Project folder is missing. Use project recovery or restore.")
     project_db = project_path / "project.sqlite"
-    result["settings"] = _read_project_settings(project_db)
+    result["settings"] = {"narrator_speed": 1.0, **_read_project_settings(project_db)}
     conn = sqlite3.connect(project_db)
     try:
         result["character_count"] = conn.execute("SELECT COUNT(*) FROM characters").fetchone()[0]
@@ -258,6 +259,8 @@ def update_project_settings(project_id: str, payload: ProjectSettingsUpdate) -> 
     project = get_project(project_id)
     project_db = Path(str(project["project_path"])) / "project.sqlite"
     updates = payload.model_dump(exclude_unset=True)
+    if "narrator_speed" in updates and updates["narrator_speed"] is None:
+        updates["narrator_speed"] = 1.0
     if not updates:
         return project
     _write_settings(project_db, updates)

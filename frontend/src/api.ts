@@ -5,6 +5,7 @@ export type PageOrientation = 'portrait' | 'landscape';
 
 export interface ProjectSettings {
   narrator_voice_id: string;
+  narrator_speed?: number;
   burn_subtitles: boolean;
   video_zoom: number;
   framing: Framing;
@@ -307,6 +308,15 @@ export const api = {
   ingestBeatJson: (id: string, rawJson: string) => request<{ created_characters: number; appended_beats: number; characters: Character[]; beats: Beat[] }>(`/projects/${encodeURIComponent(id)}/beats/ingest-json`, { method: 'POST', body: JSON.stringify({ raw_json: rawJson }) }),
   applyGrouping: (id: string, perImage: number, orient: 'portrait' | 'landscape') => request<{ project: Project; beats: Beat[] }>(`/projects/${encodeURIComponent(id)}/grouping`, { method: 'POST', body: JSON.stringify({ per_image: perImage, orient }) }),
   getScriptPrompt: (genre: Genre) => request<{ prompt: string }>(`/prompts/script-to-json?genre=${encodeURIComponent(genre)}`),
+  auditionVoice: async (text: string, voice_id: string, speed: number, signal?: AbortSignal): Promise<Blob> => {
+    const response = await fetch(`${API_BASE}/narration/audition`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, voice_id, speed }), signal });
+    if (!response.ok) {
+      let message = `Voice audition failed (${response.status})`;
+      try { const detail = (await response.json()).detail; if (typeof detail === 'string') message = detail; } catch { /* keep status */ }
+      throw new Error(message);
+    }
+    return response.blob();
+  },
   listAudioAssets: (id: string) => request<AudioAsset[]>(`/projects/${encodeURIComponent(id)}/audio`),
   audioUrl: (id: string, beatId: string) => `${API_BASE}/projects/${encodeURIComponent(id)}/beats/${encodeURIComponent(beatId)}/audio`,
   getVideoInfo: (id: string) => request<VideoInfo>(`/projects/${encodeURIComponent(id)}/video`),

@@ -12,3 +12,5 @@ Use a disposable project or restored backup. Keep existing 0.6.4 installation an
 - [ ] Render a short test with narration and subtitles; confirm no stray FFmpeg console and correct stage messages. Render a larger project; verify join and encoding complete. Actual live percentage is deferred.
 - [ ] Restore a 0.6.4 backup, inspect images/versions/settings, render and export. Check no changes to private production data.
 - [ ] Run existing release verification script and general Windows acceptance checklist. Record build, tests, failures and fixes before tagging release.
+
+**Later follow-up (2026-12-06):** The user reported the optional sequential-generation experiment failed and requested removal. It was retired in the 0.7.0 Alpha 1 cleanup; the standard numbered batch workflow remains.

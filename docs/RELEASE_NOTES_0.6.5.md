@@ -33,3 +33,5 @@ to retry packaging without rebuilding. This explicit mode checks the executable
 version, icon, source version metadata and required bundle files including the
 bundled UI version; it cannot prove source freshness. Use a fresh build after
 application changes. Windows packaging must still be verified on the target PC.
+
+**Later follow-up (2026-12-06):** The user reported the optional sequential-generation experiment failed and requested removal. It was retired in the 0.7.0 Alpha 1 cleanup; the standard numbered batch workflow remains.

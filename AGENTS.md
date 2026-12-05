@@ -25,3 +25,6 @@ Pixelscroll is a local-first Windows desktop studio for original illustrated fic
 - Run the version-specific Windows checklist, preserve test results, and document any blocked validation.
 
 See `docs/BACKLOG.md`, `docs/REPOSITORY_BASELINE.md`, `README.md`, and the newest release notes for current scope and outstanding issues.
+
+## Closed production experiment
+The user reported that experimental sequential image generation failed and requested removal (2026-12-06). The optional wrapper has been removed; retain ordinary numbered batches and manual copy/download/upload. Exact test counts were not supplied. Do not continue reminding the user to test this retired option or reintroduce it without new evidence and explicit approval.

@@ -2,7 +2,7 @@
 
 Pixelscroll is a local-first Windows desktop studio for turning original writing into illustrated, narrated videos.
 
-**Current source build:** `0.6.5` — workflow reliability update. See [release notes](docs/RELEASE_NOTES_0.6.5.md) and [Windows acceptance checklist](docs/QA_0.6.5_WORKFLOW.md). Windows installer and portable validation are pending.
+**Current source build:** `0.7.0` Alpha 1 — narration controls, not a stable release. See [release notes and acceptance checklist](docs/RELEASE_NOTES_0.7.0_ALPHA1.md). The 0.6.5 baseline passed 29 user-reported Windows checks, and Alpha 1 passed 11/11. The failed experimental sequential image generation option has been removed in the Alpha 1 cleanup.
 
 The code is primarily maintained for **personal content creation**, not sold or offered as a managed service. Publishing the source to a hobby GitHub repository is optional. The desktop build now has a consistent application icon, Windows version properties, branded installer, and frontend assets. This is not a claim of having passed clean-PC distribution testing.
 
@@ -92,9 +92,9 @@ On Windows 10/11 x64, install Python 3.11, Node.js 20+ and Inno Setup 6 or 7, th
 .\scripts\package_windows.ps1
 ```
 
-The script builds the PyInstaller desktop application, creates `release/Pixelscroll-Portable-0.6.5.zip`, and compiles `release/Pixelscroll-Setup-0.6.5.exe` when Inno Setup is available. The script detects Inno Setup through PATH, its Windows uninstall registry entry, common installation folders, or the `-InnoCompilerPath` parameter. If it is not detected, the portable ZIP is still created. If automatic detection misses a custom install, pass the compiler executable directly, for example `-InnoCompilerPath "C:\Program Files\Inno Setup 7\ISCC.exe"`.
+The script builds the PyInstaller desktop application, creates `release/Pixelscroll-Portable-0.7.0.zip`, and compiles `release/Pixelscroll-Setup-0.7.0.exe` when Inno Setup is available. The script detects Inno Setup through PATH, its Windows uninstall registry entry, common installation folders, or the `-InnoCompilerPath` parameter. If it is not detected, the portable ZIP is still created. If automatic detection misses a custom install, pass the compiler executable directly, for example `-InnoCompilerPath "C:\Program Files\Inno Setup 7\ISCC.exe"`.
 
-Packaging also generates `release/Pixelscroll-0.6.5-SHA256.txt` and validates the portable archive. The installed edition does not include the portable launcher. Run `scripts/verify_release.ps1` to revalidate archive contents and SHA-256 hashes. Before sharing either package, complete `docs/QA_0.6.1_RELEASE_CANDIDATE.md` and `docs/ACCEPTANCE_CHECKLIST_WINDOWS.md`. A successful source build alone does not establish Windows runtime or installer readiness.
+Packaging also generates `release/Pixelscroll-0.7.0-SHA256.txt` and validates the portable archive. The installed edition does not include the portable launcher. Run `scripts/verify_release.ps1` to revalidate archive contents and SHA-256 hashes. Before sharing either package, complete `docs/QA_0.6.1_RELEASE_CANDIDATE.md` and `docs/ACCEPTANCE_CHECKLIST_WINDOWS.md`. A successful source build alone does not establish Windows runtime or installer readiness.
 
 ## Project storage
 

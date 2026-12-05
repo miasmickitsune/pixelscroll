@@ -28,6 +28,7 @@ class ProjectCreate(BaseModel):
 
 class ProjectSettingsUpdate(BaseModel):
     narrator_voice_id: str | None = Field(default=None, max_length=40)
+    narrator_speed: float | None = Field(default=None, ge=0.5, le=2.0)
     burn_subtitles: bool | None = None
     video_zoom: float | None = Field(default=None, ge=0, le=0.15)
     framing: Framing | None = None
@@ -147,6 +148,13 @@ class ImageStyleUpdate(BaseModel):
 
 class ImageVersionSelect(BaseModel):
     version: int = Field(ge=1)
+
+
+class VoiceAuditionRequest(BaseModel):
+    model_config = ConfigDict(str_strip_whitespace=True)
+    text: str = Field(min_length=1, max_length=500)
+    voice_id: str = Field(pattern=r"^[ab][fm]_[a-z0-9_]+$", max_length=40)
+    speed: float = Field(default=1.0, ge=0.5, le=2.0)
 
 
 class GenerateRequest(BaseModel):
